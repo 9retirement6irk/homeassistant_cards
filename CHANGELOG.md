@@ -1,0 +1,15 @@
+# Changelog
+
+## 0.7.1 — 2026-11-28
+
+- What to Wear, Perfume Collection and Perfume Stash show what a perfume is a dupe of (`Inspired by:` or `Dupe of:` line) under its name. `show_dupe: false` hides it.
+- Perfume Collection's search also matches the dupe.
+- Added a test suite (`npm test`): every card renders from its stub config, plus the perfume cards' picks, detail view, rating, finish, add, link box and stash counts.
+
+## 0.7.0 — 2026-11-28
+
+- New perfume cards for a personal collection kept in a todo list: **What to Wear**, **Perfume Collection** and **Perfume Stash**, with Parfumo bottle pictures, accords, longevity and sillage, and season and occasion votes.
+
+## 0.6.x and earlier
+
+- Home fragrance cards: Pura Mini, Room Fragrance, Stash, Inventory, Fragrance Picks and Fragrance Loaded, with candle support in 0.6.

@@ -14,7 +14,7 @@
  *   custom:perfume-stash-card      perfume totals by type and accord, and bottles waiting to be worn
  */
 
-const VERSION = "0.7.0";
+const VERSION = "0.7.1";
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -1656,6 +1656,10 @@ const WEAR_STYLE = `
 .meters{display:flex;flex-direction:column;gap:6px}
 .sub{font-size:12px;font-weight:600;color:var(--secondary-text-color);text-transform:uppercase;letter-spacing:.04em}
 a.btn{text-decoration:none}
+.dupe{display:flex;align-items:center;gap:4px;font-size:12px;line-height:16px;color:var(--secondary-text-color);min-width:0}
+.dupe ha-icon{--mdc-icon-size:14px;flex:none;color:var(--c,var(--primary-color))}
+.dupe span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.btl .dupe{justify-content:center;font-size:11px;line-height:14px}
 `;
 
 /** Shared by the wear cards: reads the perfume list (one bottle per item) and its "Key: value" lines. */
@@ -1683,7 +1687,7 @@ const WearMixin = (Base) =>
         const parfumo = String(f.Parfumo || "");
         return {
           uid: i.uid, name: i.summary, desc: i.description || "", f, done: i.status === "completed",
-          brand: f.Brand || "", stars: stars(f.Stars), lastUsed: /^\d{4}-\d{2}-\d{2}$/.test(f["Last used"] || "") ? f["Last used"] : "",
+          brand: f.Brand || "", dupe: f["Inspired by"] || f["Dupe of"] || "", stars: stars(f.Stars), lastUsed: /^\d{4}-\d{2}-\d{2}$/.test(f["Last used"] || "") ? f["Last used"] : "",
           image: f.Image || "", accords, family: accords[0] || "Unsorted",
           url: /^https?:\/\//.test(parfumo) ? parfumo : "", pending: !parfumo, notFound: /^not found/i.test(parfumo),
           score: lead(f["Parfumo score"]), longevity: lead(f.Longevity), sillage: lead(f.Sillage),
@@ -1742,6 +1746,12 @@ const WearMixin = (Base) =>
       this._render(true);
     }
 
+    /** "Dupe of Le Labo Santal 33", from the item's 'Inspired by' (or 'Dupe of') line. */
+    _dupeHtml(b, prefix = "Dupe of ") {
+      if (!b?.dupe || this._config.show_dupe === false) return "";
+      return `<span class="dupe" style="--c:${this._accent()}" title="${esc(prefix + b.dupe)}"><ha-icon icon="mdi:content-copy"></ha-icon><span>${esc(prefix + b.dupe)}</span></span>`;
+    }
+
     _starsHtml(b, size = 20) {
       return [1, 2, 3, 4, 5].map((n) => `<button class="starbtn${n <= b.stars ? " on" : ""}" style="font-size:${size}px" data-a="rate" data-uid="${esc(b.uid)}" data-n="${n}" aria-label="Rate ${n} of 5">★</button>`).join("");
     }
@@ -1794,6 +1804,7 @@ class WearPickCard extends WearMixin(FcBase) {
           { type: "grid", name: "", schema: [
             { name: "show_images", selector: { boolean: {} } },
             { name: "show_details", selector: { boolean: {} } },
+            { name: "show_dupe", selector: { boolean: {} } },
             { name: "show_scores", selector: { boolean: {} } },
             { name: "show_updated", selector: { boolean: {} } },
             { name: "evening_today_only", selector: { boolean: {} } },
@@ -1879,7 +1890,7 @@ class WearPickCard extends WearMixin(FcBase) {
         <div class="head">
           ${this._img(b, "", 240)}
           <span class="title" data-a="info" data-entity="${esc(entity)}"><span class="slotname"><ha-icon icon="${icon}"></ha-icon>${label}</span>
-            <span class="pick">${esc(w.name)}</span>${b?.brand ? `<span class="brand">${esc(b.brand)}</span>` : ""}</span>
+            <span class="pick">${esc(w.name)}</span>${this._dupeHtml(b)}${b?.brand ? `<span class="brand">${esc(b.brand)}</span>` : ""}</span>
           ${w.score ? `<span class="score" style="--c:${accent}" title="Score">${esc(w.score)}</span>` : ""}
         </div>
         ${chips ? `<div class="chips">${chips}</div>` : ""}
@@ -1962,6 +1973,7 @@ class PerfumeCollectionCard extends WearMixin(FcBase) {
             { name: "show_families", selector: { boolean: {} } },
             { name: "show_add", selector: { boolean: {} } },
             { name: "show_finished", selector: { boolean: {} } },
+            { name: "show_dupe", selector: { boolean: {} } },
             { name: "gloss", selector: { boolean: {} } },
             { name: "color", selector: { ui_color: {} } },
             { name: "sort", selector: { select: { mode: "dropdown", options: [
@@ -2000,7 +2012,7 @@ class PerfumeCollectionCard extends WearMixin(FcBase) {
     const fams = {};
     for (const b of pool) fams[b.family] = (fams[b.family] || 0) + 1;
     const q = (this._q || "").toLowerCase();
-    const items = pool.filter((b) => (!this._fam || b.family === this._fam) && (!q || `${b.name} ${b.brand} ${b.f.Notes || ""} ${b.accords.join(" ")}`.toLowerCase().includes(q)));
+    const items = pool.filter((b) => (!this._fam || b.family === this._fam) && (!q || `${b.name} ${b.brand} ${b.dupe} ${b.f.Notes || ""} ${b.accords.join(" ")}`.toLowerCase().includes(q)));
     const sorts = {
       name: (a, b) => a.name.localeCompare(b.name),
       stars: (a, b) => b.stars - a.stars || a.name.localeCompare(b.name),
@@ -2037,7 +2049,7 @@ class PerfumeCollectionCard extends WearMixin(FcBase) {
         : b.notFound ? `<span class="wait" style="color:var(--error-color,#db4437)">Not on Parfumo</span>`
         : `<span class="s">${esc([b.stars ? "★".repeat(b.stars) : "", b.lastUsed ? wornAgo(b.lastUsed) : b.brand].filter(Boolean).join(" · ") || b.family)}</span>`;
       return `<button class="btl well${open?.uid === b.uid ? " sel" : ""}${b.done ? " done" : ""}" style="--c:${accent}" data-a="open" data-uid="${esc(b.uid)}" aria-expanded="${open?.uid === b.uid}" aria-label="${esc(b.name)}">
-        ${this._img(b, "", 240)}<span class="n">${esc(b.name)}</span>${sub}</button>`;
+        ${this._img(b, "", 240)}<span class="n">${esc(b.name)}</span>${this._dupeHtml(b, "")}${sub}</button>`;
     }).join("");
     const more = items.length > shown.length ? `<div class="empty">${items.length - shown.length} more; search or pick an accord to narrow it down.</div>` : "";
     const empty = !pool.length
@@ -2079,7 +2091,7 @@ class PerfumeCollectionCard extends WearMixin(FcBase) {
     ].filter(Boolean).join("");
     return `<div class="well detail">
       <div class="top">${this._img(b, "lg", 360)}
-        <span class="t"><span class="n">${esc(b.name)}</span><span class="muted">${esc(facts)}</span>
+        <span class="t"><span class="n">${esc(b.name)}</span>${this._dupeHtml(b)}<span class="muted">${esc(facts)}</span>
           <span style="white-space:nowrap">${this._starsHtml(b, 22)}</span>
           ${b.accords.length ? `<div class="chips">${b.accords.map((x) => `<span class="tag" style="--c:${accent}">${esc(x)}</span>`).join("")}</div>` : ""}</span>
         <button class="btn round small" style="width:32px;height:32px;min-width:32px;padding:0" data-a="close" aria-label="Close"><ha-icon icon="mdi:close"></ha-icon></button></div>
@@ -2188,6 +2200,7 @@ class PerfumeStashCard extends WearMixin(FcBase) {
             { name: "show_totals", selector: { boolean: {} } },
             { name: "show_families", selector: { boolean: {} } },
             { name: "show_waiting", selector: { boolean: {} } },
+            { name: "show_dupe", selector: { boolean: {} } },
             { name: "show_images", selector: { boolean: {} } },
             { name: "gloss", selector: { boolean: {} } },
             { name: "color", selector: { ui_color: {} } },
@@ -2253,7 +2266,7 @@ class PerfumeStashCard extends WearMixin(FcBase) {
         .sort((a, b) => (b.stars - a.stars) || (a.lastUsed || "0").localeCompare(b.lastUsed || "0") || a.name.localeCompare(b.name));
       if (waiting.length) {
         const rows = waiting.slice(0, Number(c.max_waiting) || 6).map((b) => `<div class="well row" style="padding:6px 10px;flex-wrap:nowrap;gap:10px">${this._img(b, "sm", 120)}
-          <span class="info"><span class="name" style="font-size:13px">${esc(b.name)}</span><span class="state">${esc([b.stars ? "★".repeat(b.stars) : "unrated", perfumeKind(b)[0]].join(" · "))}</span></span>
+          <span class="info"><span class="name" style="font-size:13px">${esc(b.name)}</span>${this._dupeHtml(b)}<span class="state">${esc([b.stars ? "★".repeat(b.stars) : "unrated", perfumeKind(b)[0]].join(" · "))}</span></span>
           <span class="muted" style="text-align:right">${esc(wornAgo(b.lastUsed))}</span>
           ${b.lastUsed === today ? "" : `<button class="btn small" data-a="wear" data-uid="${esc(b.uid)}">Wear</button>`}</div>`).join("");
         parts.push(`<ha-card>${this._tile({ icon: "mdi:history", name: "Waiting to be worn", state: `${waiting.length} not worn in ${days}+ days`, c: "var(--deep-orange-color,#ff6f22)" })}<div class="body">${rows}</div></ha-card>`);
@@ -2288,7 +2301,7 @@ const LABELS = {
   show_add: "Add button", sort: "Sort", max_items: "Rows shown",
   summary_entity: "Whole-home summary", rooms: "Rooms", show_updated: "Updated time", show_reason: "Why", show_start: "Start buttons",
   list: "Perfume list", day_entity: "Day pick", evening_entity: "Evening pick", lookup_script: "Parfumo lookup script", show_images: "Bottle pictures",
-  show_details: "Accords and longevity", evening_today_only: "Hide an old evening pick", show_finished: "Finished tab", tile_width: "Tile width", show_waiting: "Waiting to be worn", waiting_days: "Waiting after", max_waiting: "Waiting rows", max_families: "Accord rows",
+  show_details: "Accords and longevity", show_dupe: "What it's a dupe of", evening_today_only: "Hide an old evening pick", show_finished: "Finished tab", tile_width: "Tile width", show_waiting: "Waiting to be worn", waiting_days: "Waiting after", max_waiting: "Waiting rows", max_families: "Accord rows",
   max_scores: "Runner-ups shown", tuning: "Settings behind the gear", feedback_script: "Feedback script", pura_list: "Pura list", scentsy_list: "Scentsy list", room_name: "Room name", critical_threshold: "Red below", show_header: "Header",
 };
 
@@ -2310,6 +2323,7 @@ const HELPERS = {
   list: "A todo list with one item per bottle and Key: value lines (Image, Accords, Longevity, Stars, Last used…).",
   lookup_script: "Run with scent: <name> to refresh a bottle from Parfumo.",
   evening_today_only: "Only show the evening pick on the day it was made.",
+  show_dupe: "From the bottle's 'Inspired by:' (or 'Dupe of:') line.",
   feedback_script: "Shows thumbs up/down on each pick and runs this script with scent, target_list, vote (up/down) and room.",
 };
 
