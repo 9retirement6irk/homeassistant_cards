@@ -11,7 +11,7 @@
  *   custom:fragrance-inventory-card manage the todo lists: counts, ratings, used up
  */
 
-const VERSION = "0.5.2";
+const VERSION = "0.6.0";
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -124,6 +124,8 @@ function parseSuggestion(text) {
   }
   m = /^Scentsy:\s*(.+?)\s*(?:\((\d+)\))?$/i.exec(head);
   if (m) return { kind: "scentsy", name: m[1].trim(), isNew, score: m[2], reason };
+  m = /^Candle:\s*(.+?)\s*(?:\((\d+)\))?$/i.exec(head);
+  if (m) return { kind: "candle", name: m[1].trim(), isNew, score: m[2], reason };
   return { kind: "text", name: head.trim(), reason };
 }
 
@@ -381,6 +383,11 @@ class FcBase extends HTMLElement {
       if (option) await this._call(room.scentsy_entity.split(".")[0], "select_option", { entity_id: room.scentsy_entity, option });
       const warmers = (room.warmers || []).map((w) => (typeof w === "string" ? w : w.entity));
       if (warmers.length) await this._call("homeassistant", "turn_on", { entity_id: warmers });
+    } else if (s.kind === "candle" && room.candle_entity) {
+      const options = h.states[room.candle_entity]?.attributes?.options || [];
+      const option = options.find((o) => o.toLowerCase() === s.name.toLowerCase());
+      if (option) await this._call(room.candle_entity.split(".")[0], "select_option", { entity_id: room.candle_entity, option });
+      if (room.candle_lamp) await this._call("homeassistant", "turn_on", { entity_id: room.candle_lamp });
     }
   }
 
@@ -599,6 +606,7 @@ const TodoMixin = (Base) =>
       const out = [];
       if (c.pura_list) out.push({ id: "pura", entity: c.pura_list, name: c.pura_label || "Pura pods", unit: "pod", count_key: c.pura_count_key || "Pods", level_key: c.pura_level_key || "Pod level", c: color(c.pura_color, "var(--teal-color, #009688)") });
       if (c.scentsy_list) out.push({ id: "scentsy", entity: c.scentsy_list, name: c.scentsy_label || "Scentsy bars", unit: "bar", count_key: c.scentsy_count_key || "Bars", level_key: c.scentsy_level_key || "", c: color(c.scentsy_color, "var(--purple-color, #926bc7)") });
+      if (c.candle_list) out.push({ id: "candle", entity: c.candle_list, name: c.candle_label || "Candles", unit: "candle", count_key: c.candle_count_key || "Candles", level_key: "", c: color(c.candle_color, "var(--orange-color,#ff9800)") });
       return out;
     }
 
@@ -657,7 +665,7 @@ const PickFeedbackMixin = (Base) =>
     }
 
     _pickList(s) {
-      return s.kind === "pura" ? this._config.pura_list : s.kind === "scentsy" ? this._config.scentsy_list : "";
+      return s.kind === "pura" ? this._config.pura_list : s.kind === "scentsy" ? this._config.scentsy_list : s.kind === "candle" ? this._config.candle_list : "";
     }
 
     _pickItem(s) {
@@ -739,7 +747,7 @@ const PickFeedbackMixin = (Base) =>
 
 class RoomFragranceCard extends PickFeedbackMixin(PuraMixin(FcBase)) {
   static defaults() {
-    return { show_suggestion: true, show_scores: true, show_pura: true, show_scentsy: true, show_intensity: true, show_auto_alternate: true, show_nightlight: true, show_power: true, show_pod_images: true, compact_when_off: true, low_threshold: 20, gloss: true, warmers: [], entities: [] };
+    return { show_suggestion: true, show_scores: true, show_pura: true, show_scentsy: true, show_candle: true, show_intensity: true, show_auto_alternate: true, show_nightlight: true, show_power: true, show_pod_images: true, compact_when_off: true, low_threshold: 20, gloss: true, warmers: [], entities: [] };
   }
 
   static getStubConfig(hass) {
@@ -767,6 +775,7 @@ class RoomFragranceCard extends PickFeedbackMixin(PuraMixin(FcBase)) {
             { name: "room_name", selector: { text: {} } },
             { name: "pura_list", selector: { entity: { domain: ["todo"] } } },
             { name: "scentsy_list", selector: { entity: { domain: ["todo"] } } },
+            { name: "candle_list", selector: { entity: { domain: ["todo"] } } },
           ] },
         ] },
         { type: "expandable", name: "", title: "Pura", flatten: true, schema: [
@@ -793,6 +802,15 @@ class RoomFragranceCard extends PickFeedbackMixin(PuraMixin(FcBase)) {
             { name: "warmer_columns", selector: { number: { min: 1, max: 6, mode: "box" } } },
           ] },
         ] },
+        { type: "expandable", name: "", title: "Candle", flatten: true, schema: [
+          { name: "candle_entity", selector: { entity: { domain: ["input_select", "select"] } } },
+          { name: "candle_lamp", selector: { entity: { domain: ["light", "switch"] } } },
+          { type: "grid", name: "", schema: [
+            { name: "candle_name", selector: { text: {} } },
+            { name: "candle_color", selector: { ui_color: {} } },
+            { name: "show_candle", selector: { boolean: {} } },
+          ] },
+        ] },
         { type: "expandable", name: "", title: "More tiles", flatten: true, schema: [
           { name: "entities", selector: { entity: { multiple: true } } },
         ] },
@@ -805,7 +823,7 @@ class RoomFragranceCard extends PickFeedbackMixin(PuraMixin(FcBase)) {
 
   _watch() {
     const c = this._config;
-    return [c.suggestion_entity, c.scores_entity, c.scentsy_entity, ...(c.warmers || []), ...(c.entities || []), ...(c.show_pura === false ? [] : this._puraWatch())];
+    return [c.suggestion_entity, c.scores_entity, c.scentsy_entity, c.candle_entity, c.candle_lamp, ...(c.warmers || []), ...(c.entities || []), ...(c.show_pura === false ? [] : this._puraWatch())];
   }
 
   getCardSize() {
@@ -823,10 +841,11 @@ class RoomFragranceCard extends PickFeedbackMixin(PuraMixin(FcBase)) {
       if (s) {
         const headline = s.kind === "pura"
           ? `${s.isNew ? "🆕 " : ""}${esc(s.name)} on Pura${s.swap ? " (swap the pod in)" : ""}${s.intensity ? ", " + esc(s.intensity) : ""}`
-          : s.kind === "scentsy" ? `${esc(s.name)} in the Scentsy warmers` : esc(s.name);
+          : s.kind === "scentsy" ? `${s.isNew ? "🆕 " : ""}${esc(s.name)} in the Scentsy warmers`
+          : s.kind === "candle" ? `${s.isNew ? "🆕 " : ""}${esc(s.name)} candle on the warmer` : esc(s.name);
         const scores = c.show_scores !== false && c.scores_entity ? String(h.states[c.scores_entity]?.state || "") : "";
         const next = scores && !["unknown", "unavailable"].includes(scores) ? scores.split("·").map((x) => x.trim()).filter((x) => !x.startsWith(s.name)).slice(0, 2).join(" · ") : "";
-        const canStart = s.kind === "pura" ? !!this._pura().fragrance && !!puraSlotFor(h, this._pura(), s) : s.kind === "scentsy" ? !!c.scentsy_entity : false;
+        const canStart = s.kind === "pura" ? !!this._pura().fragrance && !!puraSlotFor(h, this._pura(), s) : s.kind === "scentsy" ? !!c.scentsy_entity : s.kind === "candle" ? !!c.candle_entity : false;
         parts.push(`<ha-card>
           ${this._tile({ icon: "mdi:creation", name: "Today's pick", c: "var(--amber-color,#ffc107)", wrapState: true,
             state: `<span style="color:var(--primary-text-color)">${headline}.</span> ${esc(s.reason)}${next ? `<br>Next: ${esc(next)}` : ""}`,
@@ -862,8 +881,32 @@ class RoomFragranceCard extends PickFeedbackMixin(PuraMixin(FcBase)) {
       </ha-card>`);
     }
 
+    if (c.show_candle !== false && c.candle_entity) parts.push(this._candleHtml());
+
     for (const id of c.entities || []) parts.push(this._entityTile(typeof id === "string" ? { entity: id } : id));
     return `<div class="stack">${parts.join("")}</div>`;
+  }
+
+  /** The jar candle on a candle warmer lamp: which candle (picker), lamp on/off from the icon, brightness. */
+  _candleHtml() {
+    const c = this._config;
+    const h = this._hass;
+    const cc = color(c.candle_color, "var(--orange-color,#ff9800)");
+    const sel = h.states[c.candle_entity];
+    const lamp = c.candle_lamp ? h.states[c.candle_lamp] : null;
+    const on = lamp?.state === "on";
+    const candle = sel && !["None", "none", "unknown", "unavailable", ""].includes(sel.state) ? sel.state : "";
+    const opts = (sel?.attributes?.options || []).map((o) => `<option ${o === sel.state ? "selected" : ""}>${esc(o)}</option>`).join("");
+    const picker = sel ? `<select class="well select" data-a="candle-select" aria-label="${esc(c.candle_name || "Candle")}">${opts}</select>` : "";
+    const dim = lamp && c.candle_lamp.startsWith("light.") && (lamp.attributes?.supported_color_modes || []).some((m) => m !== "onoff");
+    const pct = on ? Math.round((lamp.attributes?.brightness || 0) / 2.55) : 0;
+    const state = [candle || "No candle", lamp ? (on ? (dim ? `warming · ${pct}%` : "warming") : "off") : ""].filter(Boolean).join(" · ");
+    const slider = dim ? `<div class="body"><div class="slider" style="padding:0"><input type="range" style="--c:${cc}" min="0" max="100" value="${pct}" data-a="brightness" data-entity="${c.candle_lamp}" aria-label="Candle warmer brightness"></div></div>` : "";
+    return `<ha-card>
+      ${this._tile({ icon: "mdi:candle", name: c.candle_name || "Candle", c: cc, off: lamp ? !on : false, state: esc(state),
+        iconAction: lamp ? "toggle" : "more-info", iconData: `data-entity="${lamp ? c.candle_lamp : c.candle_entity}"`, trailing: picker })}
+      ${slider}
+    </ha-card>`;
   }
 
   _entityTile(cfg) {
@@ -899,6 +942,7 @@ class RoomFragranceCard extends PickFeedbackMixin(PuraMixin(FcBase)) {
     if (a === "more-info") return this._moreInfo(el.dataset.entity);
     if (a === "toggle") return this._toggle(el.dataset.entity);
     if (a === "scentsy-select") return this._call(c.scentsy_entity.split(".")[0], "select_option", { entity_id: c.scentsy_entity, option: el.value });
+    if (a === "candle-select") return this._call(c.candle_entity.split(".")[0], "select_option", { entity_id: c.candle_entity, option: el.value });
     if (a === "brightness") {
       const v = Number(el.value);
       return v > 0 ? this._call("light", "turn_on", { entity_id: el.dataset.entity, brightness_pct: v }) : this._call("light", "turn_off", { entity_id: el.dataset.entity });
@@ -909,7 +953,7 @@ class RoomFragranceCard extends PickFeedbackMixin(PuraMixin(FcBase)) {
 
   _startPick() {
     const c = this._config;
-    return this._startSuggestion(parseSuggestion(this._hass.states[c.suggestion_entity]?.state), { pura_device_id: c.pura_device_id || c.device_id, scentsy_entity: c.scentsy_entity, warmers: c.warmers });
+    return this._startSuggestion(parseSuggestion(this._hass.states[c.suggestion_entity]?.state), { pura_device_id: c.pura_device_id || c.device_id, scentsy_entity: c.scentsy_entity, warmers: c.warmers, candle_entity: c.candle_entity, candle_lamp: c.candle_lamp });
   }
 }
 
@@ -923,6 +967,8 @@ const ROOM_FIELDS = {
   pura_device_id: { label: "Pura diffuser", selector: { device: { integration: "pura" } } },
   scentsy_entity: { label: "Scentsy bar picker", selector: { entity: { domain: ["input_select", "select"] } } },
   warmers: { label: "Warmers", selector: { entity: { multiple: true, domain: ["switch", "light", "input_boolean"] } } },
+  candle_entity: { label: "Candle picker", selector: { entity: { domain: ["input_select", "select"] } } },
+  candle_lamp: { label: "Candle warmer lamp", selector: { entity: { domain: ["light", "switch"] } } },
   navigation_path: { label: "Tap opens", selector: { text: {} } },
 };
 
@@ -938,7 +984,7 @@ const ago = (iso) => {
 
 class FragrancePicksCard extends PickFeedbackMixin(FcBase) {
   static defaults() {
-    return { title: "Whole home", icon: "mdi:home-heart", show_updated: true, show_reason: true, show_scores: true, show_start: true, max_scores: 4, gloss: true, rooms: [], tuning: [], feedback_script: "", pura_list: "todo.pura_pods", scentsy_list: "todo.scentsy_bars" };
+    return { title: "Whole home", icon: "mdi:home-heart", show_updated: true, show_reason: true, show_scores: true, show_start: true, max_scores: 4, gloss: true, rooms: [], tuning: [], feedback_script: "", pura_list: "todo.pura_pods", scentsy_list: "todo.scentsy_bars", candle_list: "" };
   }
 
   static getStubConfig() {
@@ -961,6 +1007,7 @@ class FragrancePicksCard extends PickFeedbackMixin(FcBase) {
           { type: "grid", name: "", schema: [
             { name: "pura_list", selector: { entity: { domain: ["todo"] } } },
             { name: "scentsy_list", selector: { entity: { domain: ["todo"] } } },
+            { name: "candle_list", selector: { entity: { domain: ["todo"] } } },
           ] },
         ] },
         { type: "expandable", name: "", title: "Show", flatten: true, schema: [
@@ -987,7 +1034,7 @@ class FragrancePicksCard extends PickFeedbackMixin(FcBase) {
     const c = this._config;
     const ids = [c.summary_entity, ...(c.tuning || []).map((t) => (typeof t === "string" ? t : t.entity))];
     for (const r of c.rooms || []) {
-      ids.push(r.suggestion_entity, r.scores_entity, r.scentsy_entity);
+      ids.push(r.suggestion_entity, r.scores_entity, r.scentsy_entity, r.candle_entity, r.candle_lamp);
       const p = findPura(this._hass, r.pura_device_id);
       ids.push(p.fragrance);
     }
@@ -1019,16 +1066,18 @@ class FragrancePicksCard extends PickFeedbackMixin(FcBase) {
       const isPura = s.kind === "pura";
       const pp = isPura && r.pura_device_id ? findPura(h, r.pura_device_id) : null;
       const slot = isPura ? (pp ? puraSlotFor(h, pp, s) : s.slot) : null;
-      const tagC = isPura ? "var(--teal-color,#009688)" : "var(--purple-color,#926bc7)";
-      const tagText = isPura ? `Pura · ${slot ? "slot " + slot : "swap in"}${s.intensity ? " · " + titleCase(s.intensity) : ""}` : s.kind === "scentsy" ? "Scentsy" : "";
+      const tagC = isPura ? "var(--teal-color,#009688)" : s.kind === "candle" ? "var(--orange-color,#ff9800)" : "var(--purple-color,#926bc7)";
+      const tagText = isPura ? `Pura · ${slot ? "slot " + slot : "swap in"}${s.intensity ? " · " + titleCase(s.intensity) : ""}` : s.kind === "scentsy" ? "Scentsy" : s.kind === "candle" ? "Candle" : "";
       let running = false;
       if (isPura && r.pura_device_id) {
         running = !!slot && h.states[pp.fragrance]?.state === `slot_${slot}`;
       } else if (s.kind === "scentsy" && r.scentsy_entity) {
         const warm = (r.warmers || []).some((w) => h.states[typeof w === "string" ? w : w.entity]?.state === "on");
         running = h.states[r.scentsy_entity]?.state?.toLowerCase() === s.name.toLowerCase() && warm;
+      } else if (s.kind === "candle" && r.candle_entity) {
+        running = h.states[r.candle_entity]?.state?.toLowerCase() === s.name.toLowerCase() && (!r.candle_lamp || h.states[r.candle_lamp]?.state === "on");
       }
-      const canStart = c.show_start !== false && ((isPura && r.pura_device_id && slot) || (s.kind === "scentsy" && r.scentsy_entity));
+      const canStart = c.show_start !== false && ((isPura && r.pura_device_id && slot) || (s.kind === "scentsy" && r.scentsy_entity) || (s.kind === "candle" && r.candle_entity));
       const start = running
         ? `<span class="tag" style="--c:var(--green-color,#4caf50)">On now</span>`
         : isPura && !slot && c.show_start !== false ? `<span class="tag" style="--c:var(--teal-color,#009688)" title="Put this pod in the Pura, then Start appears">Load pod</span>`
@@ -1130,7 +1179,7 @@ class FragrancePicksCard extends PickFeedbackMixin(FcBase) {
 
 class FragranceLoadedCard extends FcBase {
   static defaults() {
-    return { title: "Loaded now", icon: "mdi:spray", show_pod_images: true, show_scentsy: true, low_threshold: 30, critical_threshold: 15, gloss: true, rooms: [] };
+    return { title: "Loaded now", icon: "mdi:spray", show_pod_images: true, show_scentsy: true, show_candle: true, low_threshold: 30, critical_threshold: 15, gloss: true, rooms: [] };
   }
 
   static getStubConfig(hass) {
@@ -1139,7 +1188,7 @@ class FragranceLoadedCard extends FcBase {
   }
 
   static getConfigForm() {
-    const fields = { name: ROOM_FIELDS.name, icon: ROOM_FIELDS.icon, pura_device_id: ROOM_FIELDS.pura_device_id, scentsy_entity: ROOM_FIELDS.scentsy_entity, warmers: ROOM_FIELDS.warmers, navigation_path: ROOM_FIELDS.navigation_path };
+    const fields = { name: ROOM_FIELDS.name, icon: ROOM_FIELDS.icon, pura_device_id: ROOM_FIELDS.pura_device_id, scentsy_entity: ROOM_FIELDS.scentsy_entity, warmers: ROOM_FIELDS.warmers, candle_entity: ROOM_FIELDS.candle_entity, candle_lamp: ROOM_FIELDS.candle_lamp, navigation_path: ROOM_FIELDS.navigation_path };
     return {
       schema: [
         { type: "grid", name: "", schema: [
@@ -1152,6 +1201,7 @@ class FragranceLoadedCard extends FcBase {
             { name: "show_header", selector: { boolean: {} } },
             { name: "show_pod_images", selector: { boolean: {} } },
             { name: "show_scentsy", selector: { boolean: {} } },
+            { name: "show_candle", selector: { boolean: {} } },
             { name: "gloss", selector: { boolean: {} } },
             { name: "low_threshold", selector: { number: { min: 0, max: 100, unit_of_measurement: "%", mode: "box" } } },
             { name: "critical_threshold", selector: { number: { min: 0, max: 100, unit_of_measurement: "%", mode: "box" } } },
@@ -1171,7 +1221,7 @@ class FragranceLoadedCard extends FcBase {
     const ids = [];
     for (const r of this._config.rooms || []) {
       const p = findPura(this._hass, r.pura_device_id);
-      ids.push(p.fragrance, r.scentsy_entity, ...(r.warmers || []).map((w) => (typeof w === "string" ? w : w.entity)));
+      ids.push(p.fragrance, r.scentsy_entity, r.candle_entity, r.candle_lamp, ...(r.warmers || []).map((w) => (typeof w === "string" ? w : w.entity)));
       for (const b of Object.values(p.bays)) ids.push(b.name, b.remaining);
     }
     return ids;
@@ -1200,6 +1250,12 @@ class FragranceLoadedCard extends FcBase {
       const scentsy = c.show_scentsy === false || !r.scentsy_entity ? ""
         : hasBar ? `<span class="tag" style="--c:var(--purple-color,#926bc7)"><ha-icon icon="mdi:candle" style="--mdc-icon-size:12px"></ha-icon>${esc(bar)}${warmers.length ? (warmOn ? " · warming" : " · off") : ""}</span>`
         : `<span class="muted">No Scentsy bar</span>`;
+      const candleName = r.candle_entity ? h.states[r.candle_entity]?.state : "";
+      const hasCandle = candleName && !["None", "none", "unknown", "unavailable", ""].includes(candleName);
+      const candleOn = r.candle_lamp ? h.states[r.candle_lamp]?.state === "on" : false;
+      if (candleOn && hasCandle && !warmOn) warming += 1;
+      const candle = c.show_candle === false || !hasCandle ? ""
+        : `<span class="tag" style="--c:var(--orange-color,#ff9800)"><ha-icon icon="mdi:candle" style="--mdc-icon-size:12px"></ha-icon>${esc(candleName)}${r.candle_lamp ? (candleOn ? " · warming" : " · off") : ""}</span>`;
       const pods = bays.map((b, j) => {
         const st = h.states[b.name];
         const name = st?.state && !["unknown", "unavailable"].includes(st.state) ? st.state : `Slot ${b.slot}`;
@@ -1215,9 +1271,9 @@ class FragranceLoadedCard extends FcBase {
       const status = active ? `Diffusing ${esc(h.states[active.name]?.state || "")}` : p.fragrance ? "Pura idle" : "";
       return `<div class="well roomrow">
         <div class="head">
-          <button class="ticon${active || warmOn ? "" : " off"}" style="--c:${iconC}" data-a="nav" data-i="${i}" aria-label="${esc(r.name)}"><ha-icon icon="${esc(r.icon || "mdi:scent")}"></ha-icon></button>
+          <button class="ticon${active || warmOn || (candleOn && hasCandle) ? "" : " off"}" style="--c:${iconC}" data-a="nav" data-i="${i}" aria-label="${esc(r.name)}"><ha-icon icon="${esc(r.icon || "mdi:scent")}"></ha-icon></button>
           <span class="title" data-a="nav" data-i="${i}"><span class="pick" style="font-size:14px">${esc(r.name)}</span><span class="room">${status}</span></span>
-          ${scentsy}
+          <span class="row" style="flex-direction:column;align-items:flex-end;gap:4px">${scentsy}${candle}</span>
         </div>
         ${pods ? `<div class="pods" style="--n:${Math.max(1, bays.length)}">${pods}</div>` : ""}
       </div>`;
@@ -1255,11 +1311,14 @@ class FragranceStashCard extends TodoMixin(FcBase) {
         { type: "expandable", name: "", title: "Lists", flatten: true, schema: [
           { name: "pura_list", selector: { entity: { domain: "todo" } } },
           { name: "scentsy_list", selector: { entity: { domain: "todo" } } },
+          { name: "candle_list", selector: { entity: { domain: "todo" } } },
           { type: "grid", name: "", schema: [
             { name: "pura_color", selector: { ui_color: {} } },
             { name: "scentsy_color", selector: { ui_color: {} } },
+            { name: "candle_color", selector: { ui_color: {} } },
             { name: "pura_count_key", selector: { text: {} } },
             { name: "scentsy_count_key", selector: { text: {} } },
+            { name: "candle_count_key", selector: { text: {} } },
           ] },
         ] },
         { type: "expandable", name: "", title: "Show", flatten: true, schema: [
@@ -1295,7 +1354,7 @@ class FragranceStashCard extends TodoMixin(FcBase) {
     const parts = [];
     let body = "";
     if (c.show_totals !== false) {
-      body += `<div class="grid2">${stock.map(({ l, items }) => {
+      body += `<div class="gridn" style="--n:${Math.min(3, stock.length)}">${stock.map(({ l, items }) => {
         const total = items.reduce((n, it) => n + Math.max(0, it.count), 0);
         return `<div class="well stat" style="--c:${l.c}"><span class="k">${esc(l.name)}</span><span class="big">${total}</span><span class="muted">${items.length} scents</span></div>`;
       }).join("")}</div>`;
@@ -1351,11 +1410,14 @@ class FragranceInventoryCard extends TodoMixin(FcBase) {
         { type: "expandable", name: "", title: "Lists", flatten: true, schema: [
           { name: "pura_list", selector: { entity: { domain: "todo" } } },
           { name: "scentsy_list", selector: { entity: { domain: "todo" } } },
+          { name: "candle_list", selector: { entity: { domain: "todo" } } },
           { type: "grid", name: "", schema: [
             { name: "pura_color", selector: { ui_color: {} } },
             { name: "scentsy_color", selector: { ui_color: {} } },
+            { name: "candle_color", selector: { ui_color: {} } },
             { name: "pura_count_key", selector: { text: {} } },
             { name: "scentsy_count_key", selector: { text: {} } },
+            { name: "candle_count_key", selector: { text: {} } },
             { name: "pura_level_key", selector: { text: {} } },
           ] },
         ] },
@@ -1527,6 +1589,8 @@ class FragranceInventoryCard extends TodoMixin(FcBase) {
 /* ------------------------------------------------------------------ editor labels */
 
 const LABELS = {
+  candle_entity: "Candle picker", candle_lamp: "Candle warmer lamp", candle_name: "Candle tile name", candle_color: "Candle color",
+  show_candle: "Show candle", candle_list: "Candles list", candle_count_key: "Candle count field",
   device_id: "Pura diffuser", pura_device_id: "Pura diffuser", name: "Name", icon: "Icon", color: "Accent color",
   show_intensity: "Intensity slider", show_auto_alternate: "Auto-alternate button", show_nightlight: "Nightlight button",
   show_power: "Power button", show_pod_images: "Pod pictures", compact_when_off: "Hide controls while off", gloss: "Glossy buttons",
@@ -1543,6 +1607,9 @@ const LABELS = {
 };
 
 const HELPERS = {
+  candle_entity: "Dropdown of the candle sitting on the warmer.",
+  candle_lamp: "The candle warmer lamp; tap the candle icon to switch it.",
+  candle_count_key: "e.g. Candles",
   low_threshold: "Pura Mini: slot % that shows red. Stash: flag scents with less than this many left; an open pod at 52% counts as 0.52.",
   manage_path: "A dashboard path, e.g. /lovelace/fragrance",
   pura_count_key: "The line in each item's description that holds the count, e.g. Pods",

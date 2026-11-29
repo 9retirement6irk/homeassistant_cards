@@ -7,7 +7,7 @@ They're built like the built-in tile card and draw their surfaces from your them
 | Card | What it shows |
 | --- | --- |
 | `custom:pura-mini-card` | One Pura diffuser: each pod with its picture and level, an intensity slider, power, auto-alternate and nightlight. |
-| `custom:room-fragrance-card` | A room's fragrance as a stack of tiles: today's pick, Pura, the Scentsy bar and warmers, and any extra tiles (like a candle warmer lamp). |
+| `custom:room-fragrance-card` | A room's fragrance as a stack of tiles: today's pick, Pura, the Scentsy bar and warmers, a jar candle on a candle warmer lamp, and any extra tiles. |
 | `custom:fragrance-picks-card` | Today's suggested scent for each room, with Start, the reason and the runner-ups. |
 | `custom:fragrance-loaded-card` | What's loaded in each room: Pura pods with pictures and levels, and the Scentsy bar. |
 | `custom:fragrance-stash-card` | What's on the shelf: totals, a by-family breakdown and what's running low. Read-only. |
@@ -85,6 +85,14 @@ warmers:
 warmer_columns: 4
 show_scentsy: true
 
+# Candle on a candle warmer lamp
+candle_entity: input_select.kitchen_candle   # which candle is on the warmer
+candle_lamp: light.candle_warmer_lamp        # tap the candle icon to switch it; brightness slider when dimmable
+candle_list: todo.candles                    # ⭐ rates a candle pick on this list
+candle_name: Candle
+candle_color: orange
+show_candle: true
+
 # Extra tiles under the card; dimmable lights get a brightness slider
 entities:
   - light.candle_warmer_lamp
@@ -95,8 +103,9 @@ The suggestion is read from text like:
 
 - `Pura: slot 1 Simmered Cider, medium (68) — juicy apple, clove and bourbon…`
 - `Scentsy: Stargazing (65) — soft vanilla clouds…`
+- `Candle: Balsam Fir (88) — crisp fir needles…`
 
-**Start it** starts that Pura slot and sets the intensity, or picks that Scentsy bar and turns the warmers on. With the lists set, the ⭐ button opens a 1–5 star rating for the pick, written to its `Stars:` line; Fragrance Picks has the same button.
+**Start it** starts that Pura slot and sets the intensity, or picks that Scentsy bar and turns the warmers on, or picks that candle and turns its warmer lamp on. With the lists set, the ⭐ button opens a 1–5 star rating for the pick, written to its `Stars:` line; Fragrance Picks has the same button.
 
 ## Stash and Inventory
 
@@ -120,6 +129,7 @@ type: custom:fragrance-stash-card
 title: Stash
 pura_list: todo.pura_pods
 scentsy_list: todo.scentsy_bars
+candle_list: todo.candles          # optional third list, counted by its Candles: line
 pura_count_key: Pods
 scentsy_count_key: Bars
 pura_color: teal
@@ -137,6 +147,7 @@ type: custom:fragrance-inventory-card
 title: Inventory
 pura_list: todo.pura_pods
 scentsy_list: todo.scentsy_bars
+candle_list: todo.candles          # optional third list, counted by its Candles: line
 pura_count_key: Pods
 pura_level_key: Pod level
 scentsy_count_key: Bars
