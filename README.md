@@ -232,6 +232,7 @@ Two cards for a personal perfume collection kept in one todo list, one item per 
 
 ```text
 Brand: Demeter Fragrance Library
+Inspired by: Le Labo Santal 33    # optional: what it's a dupe of
 Parfumo: https://www.parfumo.com/Perfumes/Demeter_Fragrance_Library/Dirt
 Image: https://media.parfumo.com/perfumes/…/dirt_1200.jpg
 Accords: Earthy, Woody, Green
@@ -251,6 +252,8 @@ Liked: 2
 
 `Image` is shown as the bottle's picture, loaded straight from Parfumo's image server; without it the cards draw a bottle. An item with no `Parfumo` line shows **Looking up…**, and `Parfumo: not found` shows a box to paste the right Parfumo link.
 
+`Inspired by` (or `Dupe of`) is shown under the bottle's name on all three cards, for example **Dupe of Le Labo Santal 33**, and the Collection search finds bottles by it. Set `show_dupe: false` on a card to hide it.
+
 ### What to Wear
 
 The day and evening picks from text like `Demeter Dirt (64) — earthy moss for a cool day 🌿`. Each shows the bottle, its main accords and longevity, the reason (tap to expand), **Wearing it**, 👍 / 👎 and a star rating. Runner-ups from the scores entity are listed under **Also good**; tapping one marks it worn instead. **New pick** presses the refresh button after a second tap.
@@ -266,6 +269,7 @@ refresh_entity: input_button.refresh_wear_suggestion
 feedback_script: script.fragrance_feedback       # runs with vote (wear, up, down) and scent
 show_images: true
 show_details: true          # accords, longevity, stars
+show_dupe: true             # "Dupe of …" under the name
 show_scores: true
 max_scores: 4
 evening_today_only: true    # hide yesterday's evening pick
@@ -289,6 +293,7 @@ show_search: true
 show_families: true     # chips by main accord
 show_add: true
 show_finished: true
+show_dupe: true
 sort: name              # name | stars | worn | family
 tile_width: 104         # px; tiles fill the row
 max_items: 60
@@ -309,7 +314,16 @@ show_totals: true
 show_families: true
 max_families: 8
 show_waiting: true
+show_dupe: true
 waiting_days: 30
 max_waiting: 6
 ```
 
+## Development
+
+The cards are one plain JavaScript file with no build step. The tests load it into [jsdom](https://github.com/jsdom/jsdom) with a fake `hass` and check what each card renders and which actions it calls:
+
+```sh
+npm install
+npm test
+```
