@@ -13,6 +13,7 @@ They're built like the built-in tile card and draw their surfaces from your them
 | `custom:fragrance-stash-card` | What's on the shelf: totals, a by-family breakdown and what's running low. Read-only. |
 | `custom:fragrance-inventory-card` | Manage the lists: search, filter by family, change counts, rate, mark one used up, add new scents. |
 | `custom:wear-pick-card` | What perfume to wear today and tonight, with the bottle's picture, Wearing it, thumbs and stars. |
+| `custom:perfume-stash-card` | Your perfumes at a glance: totals by type, a bar per main accord, and bottles you haven't worn lately. |
 | `custom:perfume-collection-card` | Your perfume bottles as a shelf of pictures: Parfumo notes, accords, longevity and season votes, ratings, add and finish bottles. |
 
 ## Install
@@ -292,5 +293,23 @@ sort: name              # name | stars | worn | family
 tile_width: 104         # px; tiles fill the row
 max_items: 60
 color: deep-purple
+```
+
+### Perfume Stash
+
+The perfume version of Stash. The header counts bottles, how many you wore in the last 30 days and how many are unrated. Tiles count bottles by type from each item's `Type` line (eau de parfum, EDT and cologne, sprays and mists, oils and solids), and **By main accord** has a bar per first accord, split by type. **Waiting to be worn** lists bottles not worn for `waiting_days` or never worn, best rated first, each with a **Wear** button.
+
+```yaml
+type: custom:perfume-stash-card
+title: Perfume shelf
+list: todo.fragrances
+feedback_script: script.fragrance_feedback   # Wear runs it with vote: wear
+manage_path: /lovelace/fragrance
+show_totals: true
+show_families: true
+max_families: 8
+show_waiting: true
+waiting_days: 30
+max_waiting: 6
 ```
 

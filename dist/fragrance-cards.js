@@ -11,9 +11,10 @@
  *   custom:fragrance-inventory-card manage the todo lists: counts, ratings, used up
  *   custom:wear-pick-card          what perfume to wear today and tonight, with bottle pictures
  *   custom:perfume-collection-card your perfume bottles as a shelf: pictures, Parfumo data, ratings
+ *   custom:perfume-stash-card      perfume totals by type and accord, and bottles waiting to be worn
  */
 
-const VERSION = "0.6.0";
+const VERSION = "0.7.0";
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -2153,6 +2154,122 @@ class PerfumeCollectionCard extends WearMixin(FcBase) {
   }
 }
 
+/* ------------------------------------------------------------------ Perfume stash */
+
+/** Groups a bottle by its "Type:" line. */
+const PERFUME_KINDS = [
+  ["Eau de parfum", /parfum|extrait/i, "var(--deep-purple-color,#6e41ab)"],
+  ["EDT & cologne", /toilette|cologne/i, "var(--indigo-color,#3f51b5)"],
+  ["Sprays & mists", /spray|mist/i, "var(--teal-color,#009688)"],
+  ["Oils & solids", /roll|oil|solid|balm/i, "var(--amber-color,#ffc107)"],
+];
+const perfumeKind = (b) => (PERFUME_KINDS.find(([, re]) => re.test(b.f.Type || "")) || ["Other", null, "var(--grey-color,#9e9e9e)"]);
+
+class PerfumeStashCard extends WearMixin(FcBase) {
+  static defaults() {
+    return { title: "Perfume shelf", icon: "mdi:bottle-tonic-outline", list: "todo.fragrances", show_totals: true, show_families: true, show_waiting: true,
+      show_images: true, max_families: 8, waiting_days: 30, max_waiting: 6, manage_path: "", feedback_script: "script.fragrance_feedback", gloss: true };
+  }
+
+  static getStubConfig() {
+    return { list: "todo.fragrances" };
+  }
+
+  static getConfigForm() {
+    return {
+      schema: [
+        { type: "grid", name: "", schema: [
+          { name: "title", selector: { text: {} } },
+          { name: "manage_path", selector: { text: {} } },
+        ] },
+        { name: "list", selector: { entity: { domain: ["todo"] } } },
+        { type: "expandable", name: "", title: "Show", flatten: true, schema: [
+          { type: "grid", name: "", schema: [
+            { name: "show_totals", selector: { boolean: {} } },
+            { name: "show_families", selector: { boolean: {} } },
+            { name: "show_waiting", selector: { boolean: {} } },
+            { name: "show_images", selector: { boolean: {} } },
+            { name: "gloss", selector: { boolean: {} } },
+            { name: "color", selector: { ui_color: {} } },
+            { name: "max_families", selector: { number: { min: 1, max: 20, mode: "box" } } },
+            { name: "waiting_days", selector: { number: { min: 1, max: 365, unit_of_measurement: "days", mode: "box" } } },
+            { name: "max_waiting", selector: { number: { min: 1, max: 30, mode: "box" } } },
+          ] },
+        ] },
+      ],
+      computeLabel: (s) => LABELS[s.name] || titleCase(s.name),
+      computeHelper: (s) => HELPERS[s.name],
+    };
+  }
+
+  _localKey() {
+    const sig = Object.values(this._items || {}).map((v) => v.map((i) => i.summary + i.description + i.status).join("|")).join("#");
+    return [sig, this._error, localDate()].join("#");
+  }
+
+  _html() {
+    const c = this._config;
+    if (this._error) return `<ha-card><div class="empty">${esc(this._error)}</div></ha-card>`;
+    const accent = this._accent();
+    const shelf = this._bottles().filter((b) => !b.done);
+    const today = localDate();
+    const worn30 = shelf.filter((b) => b.lastUsed && daysSince(b.lastUsed) < 30).length;
+    const unrated = shelf.filter((b) => !b.stars).length;
+    const manage = c.manage_path ? `<button class="btn" data-a="manage">Manage</button>` : "";
+    const parts = [];
+    let body = "";
+
+    if (c.show_totals !== false) {
+      const kinds = [...PERFUME_KINDS.map(([name, , kc]) => [name, kc]), ["Other", "var(--grey-color,#9e9e9e)"]]
+        .map(([name, kc]) => ({ name, kc, n: shelf.filter((b) => perfumeKind(b)[0] === name).length })).filter((k) => k.n);
+      body += `<div class="grid2">${kinds.map((k) => `<div class="well stat" style="--c:${k.kc}"><span class="k">${esc(k.name)}</span><span class="big">${k.n}</span><span class="muted">bottle${k.n === 1 ? "" : "s"}</span></div>`).join("")}</div>`;
+    }
+
+    if (c.show_families !== false) {
+      const fams = {};
+      for (const b of shelf) {
+        const k = b.accords[0] || "Unsorted";
+        const kind = perfumeKind(b)[0];
+        (fams[k] ||= {})[kind] = (fams[k][kind] || 0) + 1;
+      }
+      const rows = Object.entries(fams).sort((a, b) => sum(b[1]) - sum(a[1])).slice(0, Number(c.max_families) || 8);
+      const max = Math.max(1, ...rows.map(([, v]) => sum(v)));
+      const kindsUsed = [...PERFUME_KINDS, ["Other", null, "var(--grey-color,#9e9e9e)"]].filter(([name]) => rows.some(([, v]) => v[name]));
+      if (rows.length) {
+        body += `<div class="row" style="justify-content:space-between"><b style="font-size:13px;font-weight:600">By main accord</b><span class="row">${kindsUsed.map(([name, , kc]) => `<span class="legend" style="--c:${kc}"><i></i>${esc(name.split(" ")[0])}</span>`).join("")}</span></div>`;
+        body += rows.map(([name, v]) => `<div class="fam"><span>${esc(name)}</span>
+          <div class="bar well">${kindsUsed.map(([kn, , kc]) => `<span style="--c:${kc};width:${((v[kn] || 0) / max) * 100}%"></span>`).join("")}</div>
+          <span class="l">${sum(v)}</span></div>`).join("");
+      }
+    }
+
+    const state = `${shelf.length} bottles · ${worn30} worn this month${unrated ? ` · ${unrated} unrated` : ""}`;
+    parts.push(`<ha-card>${this._tile({ icon: c.icon, name: c.title, c: accent, state, iconAction: c.manage_path ? "manage" : "list-info", trailing: manage })}
+      <div class="body">${body || `<div class="empty">No bottles yet.</div>`}</div></ha-card>`);
+
+    if (c.show_waiting !== false) {
+      const days = Number(c.waiting_days) || 30;
+      const waiting = shelf.filter((b) => !b.lastUsed || daysSince(b.lastUsed) >= days)
+        .sort((a, b) => (b.stars - a.stars) || (a.lastUsed || "0").localeCompare(b.lastUsed || "0") || a.name.localeCompare(b.name));
+      if (waiting.length) {
+        const rows = waiting.slice(0, Number(c.max_waiting) || 6).map((b) => `<div class="well row" style="padding:6px 10px;flex-wrap:nowrap;gap:10px">${this._img(b, "sm", 120)}
+          <span class="info"><span class="name" style="font-size:13px">${esc(b.name)}</span><span class="state">${esc([b.stars ? "★".repeat(b.stars) : "unrated", perfumeKind(b)[0]].join(" · "))}</span></span>
+          <span class="muted" style="text-align:right">${esc(wornAgo(b.lastUsed))}</span>
+          ${b.lastUsed === today ? "" : `<button class="btn small" data-a="wear" data-uid="${esc(b.uid)}">Wear</button>`}</div>`).join("");
+        parts.push(`<ha-card>${this._tile({ icon: "mdi:history", name: "Waiting to be worn", state: `${waiting.length} not worn in ${days}+ days`, c: "var(--deep-orange-color,#ff6f22)" })}<div class="body">${rows}</div></ha-card>`);
+      }
+    }
+    return `<div class="stack">${parts.join("")}</div>`;
+  }
+
+  _action(a, el) {
+    if (this._wearAction(a, el)) return undefined;
+    if (a === "manage") return this._navigate(this._config.manage_path);
+    if (a === "list-info") return this._moreInfo(this._config.list);
+    return undefined;
+  }
+}
+
 /* ------------------------------------------------------------------ editor labels */
 
 const LABELS = {
@@ -2171,7 +2288,7 @@ const LABELS = {
   show_add: "Add button", sort: "Sort", max_items: "Rows shown",
   summary_entity: "Whole-home summary", rooms: "Rooms", show_updated: "Updated time", show_reason: "Why", show_start: "Start buttons",
   list: "Perfume list", day_entity: "Day pick", evening_entity: "Evening pick", lookup_script: "Parfumo lookup script", show_images: "Bottle pictures",
-  show_details: "Accords and longevity", evening_today_only: "Hide an old evening pick", show_finished: "Finished tab", tile_width: "Tile width",
+  show_details: "Accords and longevity", evening_today_only: "Hide an old evening pick", show_finished: "Finished tab", tile_width: "Tile width", show_waiting: "Waiting to be worn", waiting_days: "Waiting after", max_waiting: "Waiting rows", max_families: "Accord rows",
   max_scores: "Runner-ups shown", tuning: "Settings behind the gear", feedback_script: "Feedback script", pura_list: "Pura list", scentsy_list: "Scentsy list", room_name: "Room name", critical_threshold: "Red below", show_header: "Header",
 };
 
@@ -2206,6 +2323,7 @@ const CARDS = [
   ["fragrance-stash-card", FragranceStashCard, "Fragrance Stash", "What's on the shelf from your todo lists: totals, families, running low."],
   ["fragrance-inventory-card", FragranceInventoryCard, "Fragrance Inventory", "Manage pods and bars in your todo lists: counts, ratings, used up, add."],
   ["wear-pick-card", WearPickCard, "What to Wear", "Today's and tonight's perfume pick with the bottle's picture, Wearing it, thumbs and stars."],
+  ["perfume-stash-card", PerfumeStashCard, "Perfume Stash", "Your perfumes at a glance: totals by type, main accords, and bottles waiting to be worn."],
   ["perfume-collection-card", PerfumeCollectionCard, "Perfume Collection", "Your perfume bottles as a shelf with Parfumo pictures, notes, votes, ratings and add."],
 ];
 
