@@ -36,6 +36,22 @@ test("What to Wear shows the pick, its picture, what it's a dupe of and acts on 
   ]);
 });
 
+test("Switching to a bottle already worn today shows it as the one on", async () => {
+  const w = loadCards();
+  const list = items().map((i) => (i.uid === "1" || i.uid === "2") ? { ...i, description: i.description.replace(/Last used: [^\n]*/, `Last used: ${today()}`) } : i);
+  const hass = fakeHass({ states: { ...pickStates, "input_text.wearing_now": "Dossier Woody Sandalwood" }, lists: { "todo.fragrances": list } });
+  const el = await mount(w, "wear-pick-card", {}, hass);
+  const root = el.shadowRoot;
+  assert.match(text(el), /Wearing Dossier Woody Sandalwood/);
+  assert.match(text(el), /Wearing now/);
+  const karma = root.querySelector('[data-a="wear"][data-uid="2"]');
+  assert.ok(karma, "Lush Karma offers a switch");
+  karma.click();
+  assert.match(text(el), /Wearing Lush Karma/);
+  assert.match(text(el), /Switch to this/);
+  assert.equal(hass.calls.at(-1).data.variables.scent, "Lush Karma");
+});
+
 test("What to Wear hides the dupe line when show_dupe is off", async () => {
   const w = loadCards();
   const el = await mount(w, "wear-pick-card", { show_dupe: false }, fakeHass({ states: pickStates, lists: { "todo.fragrances": items() } }));
