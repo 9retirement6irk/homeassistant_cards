@@ -273,8 +273,21 @@ show_dupe: true             # "Dupe of …" under the name
 show_scores: true
 max_scores: 4
 evening_today_only: true    # hide yesterday's evening pick
+layer_day_entity: input_text.wear_layer_day          # "Bottle — how to layer it"
+layer_evening_entity: input_text.wear_layer_evening
+show_layer: true
+tuning:                     # the gear in the header; rows whose entity is missing are hidden
+  - entity: input_number.wear_exploration
+    name: Exploration
+  - entity: input_number.wear_use_it_up
+    name: Use it up
+  - entity: input_boolean.wear_layering
+    name: Layering suggestions
+  - automation.fragrance_wear_suggestions
 color: deep-purple
 ```
+
+When the picker suggests a second bottle to layer with the pick, it shows under the reason as **Layer with**, with its own **Wear** button. A pick starting with 🆕 (an exploration day) is labelled **Something new**. The gear in the header opens the `tuning` sliders and switches, like the Fragrance Picks card.
 
 Without `feedback_script`, **Wearing it** writes `Last used` on the item itself and the thumbs are hidden.
 

@@ -102,3 +102,42 @@ test("Perfume Stash counts by type and lists bottles waiting to be worn", async 
   assert.match(all, /Dupe of Le Labo Santal 33/);
   assert.doesNotMatch(all.split("Waiting to be worn")[1], /Lush Karma/, "worn today is not waiting");
 });
+
+test("What to Wear: settings gear, layering line and exploration marker", async () => {
+  const w = loadCards();
+  const states = {
+    ...pickStates,
+    "input_text.wear_suggestion_day": "🆕Lush Karma (71) — something new for a quiet day 🌿",
+    "input_text.wear_layer_day": "Dossier Woody Sandalwood — spray the sandalwood first, then Karma over it",
+    "input_number.wear_exploration": { state: "30", attributes: { min: 0, max: 100, step: 5, unit_of_measurement: "%" } },
+    "input_boolean.wear_layering": "on",
+  };
+  const hass = fakeHass({ states, lists: { "todo.fragrances": items() } });
+  const el = await mount(w, "wear-pick-card", {}, hass);
+  const root = el.shadowRoot;
+  assert.match(text(el), /Lush Karma/);
+  assert.doesNotMatch(root.querySelector(".pick").textContent, /🆕/);
+  assert.match(text(el), /Something new/);
+  assert.match(root.querySelector(".layer").textContent.replace(/\s+/g, " "), /Layer with ?Dossier Woody Sandalwood spray the sandalwood first/);
+  root.querySelector('.layer [data-a="wear"]').click();
+  root.querySelector('[data-a="tuning"]').click();
+  const panel = root.querySelector(".body > .well").textContent.replace(/\s+/g, " ");
+  assert.match(panel, /Exploration ?30%/);
+  assert.match(panel, /Layering suggestions On/);
+  assert.doesNotMatch(panel, /Use it up|not found/, "rows for missing entities are left out");
+  root.querySelector('[data-a="toggle"][data-entity="input_boolean.wear_layering"]').click();
+  const slider = root.querySelector('[data-a="tune-set"]');
+  slider.value = "60";
+  slider.dispatchEvent(new w.Event("change", { bubbles: true }));
+  const calls = hass.calls.map((c) => `${c.domain}.${c.service}:${c.data.variables?.scent || c.data.entity_id || ""}`);
+  assert.ok(calls.includes("script.turn_on:Dossier Woody Sandalwood"), calls.join(" "));
+  assert.ok(calls.some((c) => c.startsWith("input_boolean.") && c.endsWith("wear_layering")), calls.join(" "));
+  assert.ok(calls.includes("input_number.set_value:input_number.wear_exploration"), calls.join(" "));
+});
+
+test("What to Wear: no gear without settings entities, no layer line when empty", async () => {
+  const w = loadCards();
+  const el = await mount(w, "wear-pick-card", {}, fakeHass({ states: { ...pickStates, "input_text.wear_layer_day": "" }, lists: { "todo.fragrances": items() } }));
+  assert.equal(el.shadowRoot.querySelector('[data-a="tuning"]'), null);
+  assert.equal(el.shadowRoot.querySelector(".layer"), null);
+});
