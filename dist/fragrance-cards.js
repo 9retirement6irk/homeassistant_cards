@@ -14,7 +14,7 @@
  *   custom:perfume-stash-card      perfume totals by type and accord, and bottles waiting to be worn
  */
 
-const VERSION = "0.7.2";
+const VERSION = "0.8.0";
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -418,6 +418,40 @@ class FcBase extends HTMLElement {
       ${trailing}
     </div>`;
   }
+}
+
+/** One row of a settings panel: a slider, a picker or an on/off switch. */
+function tuningRowHtml(h, t) {
+  const st = h.states[t.entity];
+  const domain = t.entity.split(".")[0];
+  const name = t.name || friendly(h, t.entity);
+  const icon = t.icon || st?.attributes?.icon || "mdi:tune-variant";
+  if (!st) return `<div class="muted" style="padding:6px 0">${esc(t.entity)} not found</div>`;
+  if (domain === "input_number" || domain === "number") {
+    const a = st.attributes;
+    const unit = a.unit_of_measurement ? `${a.unit_of_measurement === "%" ? "" : " "}${a.unit_of_measurement}` : "";
+    const c = color(t.color, "var(--deep-orange-color,#ff6f22)");
+    return `<div class="slider" style="padding:6px 0 0"><label for="tn-${esc(t.entity)}"><span><ha-icon icon="${esc(icon)}" style="--mdc-icon-size:16px;vertical-align:-3px;color:${c}"></ha-icon> ${esc(name)}</span><b>${esc(num(st.state))}${esc(unit)}</b></label>
+      <input id="tn-${esc(t.entity)}" type="range" style="--c:${c}" min="${a.min ?? 0}" max="${a.max ?? 100}" step="${a.step ?? 1}" value="${num(st.state)}" data-a="tune-set" data-entity="${esc(t.entity)}"></div>`;
+  }
+  if (domain === "input_select" || domain === "select") {
+    const opts = (st.attributes.options || []).map((o) => `<option ${o === st.state ? "selected" : ""}>${esc(o)}</option>`).join("");
+    return `<div class="row" style="padding:6px 0;flex-wrap:nowrap"><ha-icon icon="${esc(icon)}" style="--mdc-icon-size:16px"></ha-icon><span style="flex:1;font-size:13px">${esc(name)}</span>
+      <select class="well select" data-a="tune-select" data-entity="${esc(t.entity)}" aria-label="${esc(name)}">${opts}</select></div>`;
+  }
+  const on = st.state === "on";
+  const c = color(t.color, "var(--green-color,#4caf50)");
+  return `<div class="row" style="padding:6px 0;flex-wrap:nowrap"><ha-icon icon="${esc(icon)}" style="--mdc-icon-size:16px;color:${on ? c : "var(--secondary-text-color)"}"></ha-icon><span style="flex:1;font-size:13px">${esc(name)}</span>
+    <button class="btn small${on ? " on" : ""}" style="--c:${c}" role="switch" aria-checked="${on}" aria-label="${esc(name)}" data-a="toggle" data-entity="${esc(t.entity)}">${on ? "On" : "Off"}</button></div>`;
+}
+
+/** Handles the settings panel's taps; true when it did. */
+function tuningAction(card, a, el) {
+  if (a === "tuning") { card._tuning = !card._tuning; card._render(true); return true; }
+  if (a === "toggle") { card._toggle(el.dataset.entity); return true; }
+  if (a === "tune-set") { card._call(el.dataset.entity.split(".")[0], "set_value", { entity_id: el.dataset.entity, value: Number(el.value) }); return true; }
+  if (a === "tune-select") { card._call(el.dataset.entity.split(".")[0], "select_option", { entity_id: el.dataset.entity, option: el.value }); return true; }
+  return false;
 }
 
 /* ------------------------------------------------------------------ Pura block (shared) */
@@ -1120,29 +1154,9 @@ class FragrancePicksCard extends PickFeedbackMixin(FcBase) {
   }
 
   _tuningRow(t) {
-    const h = this._hass;
-    const st = h.states[t.entity];
-    const domain = t.entity.split(".")[0];
-    const name = t.name || friendly(h, t.entity);
-    const icon = t.icon || st?.attributes?.icon || "mdi:tune-variant";
-    if (!st) return `<div class="muted" style="padding:6px 0">${esc(t.entity)} not found</div>`;
-    if (domain === "input_number" || domain === "number") {
-      const a = st.attributes;
-      const unit = a.unit_of_measurement ? `${a.unit_of_measurement === "%" ? "" : " "}${a.unit_of_measurement}` : "";
-      const c = color(t.color, "var(--deep-orange-color,#ff6f22)");
-      return `<div class="slider" style="padding:6px 0 0"><label for="tn-${esc(t.entity)}"><span><ha-icon icon="${esc(icon)}" style="--mdc-icon-size:16px;vertical-align:-3px;color:${c}"></ha-icon> ${esc(name)}</span><b>${esc(num(st.state))}${esc(unit)}</b></label>
-        <input id="tn-${esc(t.entity)}" type="range" style="--c:${c}" min="${a.min ?? 0}" max="${a.max ?? 100}" step="${a.step ?? 1}" value="${num(st.state)}" data-a="tune-set" data-entity="${esc(t.entity)}"></div>`;
-    }
-    if (domain === "input_select" || domain === "select") {
-      const opts = (st.attributes.options || []).map((o) => `<option ${o === st.state ? "selected" : ""}>${esc(o)}</option>`).join("");
-      return `<div class="row" style="padding:6px 0;flex-wrap:nowrap"><ha-icon icon="${esc(icon)}" style="--mdc-icon-size:16px"></ha-icon><span style="flex:1;font-size:13px">${esc(name)}</span>
-        <select class="well select" data-a="tune-select" data-entity="${esc(t.entity)}" aria-label="${esc(name)}">${opts}</select></div>`;
-    }
-    const on = st.state === "on";
-    const c = color(t.color, "var(--green-color,#4caf50)");
-    return `<div class="row" style="padding:6px 0;flex-wrap:nowrap"><ha-icon icon="${esc(icon)}" style="--mdc-icon-size:16px;color:${on ? c : "var(--secondary-text-color)"}"></ha-icon><span style="flex:1;font-size:13px">${esc(name)}</span>
-      <button class="btn small${on ? " on" : ""}" style="--c:${c}" role="switch" aria-checked="${on}" aria-label="${esc(name)}" data-a="toggle" data-entity="${esc(t.entity)}">${on ? "On" : "Off"}</button></div>`;
+    return tuningRowHtml(this._hass, t);
   }
+
 
   _action(a, el) {
     const c = this._config;
@@ -1597,7 +1611,8 @@ function parseWear(text) {
   if (!t || ["unknown", "unavailable"].includes(t)) return null;
   const [head, ...rest] = t.split(/\s+[—–]\s+/);
   const m = /^(.+?)\s*\((\d+)\)\s*$/.exec(head.trim());
-  return { name: (m ? m[1] : head).trim(), score: m ? m[2] : "", reason: rest.join(" — ").trim() };
+  const name = (m ? m[1] : head).trim();
+  return { name: name.replace(/^🆕\s*/u, ""), score: m ? m[2] : "", reason: rest.join(" — ").trim(), explore: name.startsWith("🆕") };
 }
 
 /** The first number in "6.5/10" (num() would read 6.510). */
@@ -1637,6 +1652,12 @@ const WEAR_STYLE = `
 .wearrow .slotname{font-size:12px;color:var(--secondary-text-color);line-height:16px;display:flex;align-items:center;gap:4px}
 .wearrow .slotname ha-icon{--mdc-icon-size:14px}
 .wearrow .pick{font-size:16px;font-weight:600;line-height:21px;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.wearrow .layer{display:flex;align-items:center;gap:10px;padding:8px;border-radius:12px;background:color-mix(in srgb,var(--c,var(--primary-color)) 8%,transparent);border:1px dashed color-mix(in srgb,var(--secondary-text-color) 35%,transparent)}
+.wearrow .layer .t{display:flex;flex-direction:column;min-width:0;flex:1}
+.wearrow .layer .lbl{font-size:11px;color:var(--secondary-text-color);display:flex;align-items:center;gap:4px;line-height:14px}
+.wearrow .layer .lbl ha-icon{--mdc-icon-size:13px}
+.wearrow .layer .n{font-size:14px;font-weight:600;line-height:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wearrow .layer .reason{font-size:12px;line-height:16px}
 .wearrow .brand{font-size:12px;color:var(--secondary-text-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--w,104px),1fr));gap:8px}
 .btl{font:inherit;color:var(--primary-text-color);border:none;cursor:pointer;padding:8px;display:flex;flex-direction:column;align-items:stretch;gap:6px;text-align:center;min-width:0}
@@ -1812,10 +1833,19 @@ const WearMixin = (Base) =>
 
 /* ------------------------------------------------------------------ What to wear */
 
+/** The perfume picker's settings; rows whose entity doesn't exist are left out. */
+const WEAR_TUNING = [
+  { entity: "input_number.wear_exploration", name: "Exploration", icon: "mdi:compass-outline", color: "blue" },
+  { entity: "input_number.wear_use_it_up", name: "Use it up", icon: "mdi:delete-sweep-outline", color: "orange" },
+  { entity: "input_boolean.wear_layering", name: "Layering suggestions", icon: "mdi:layers-plus", color: "purple" },
+  { entity: "automation.fragrance_wear_suggestions", name: "Daily picks", icon: "mdi:calendar-clock", color: "green" },
+];
+
 class WearPickCard extends WearMixin(FcBase) {
   static defaults() {
     return { title: "What to wear", icon: "mdi:spray", list: "todo.fragrances", day_entity: "input_text.wear_suggestion_day", evening_entity: "input_text.wear_suggestion_evening",
       scores_entity: "input_text.wear_scores", refresh_entity: "input_button.refresh_wear_suggestion", feedback_script: "script.fragrance_feedback", wearing_entity: "input_text.wearing_now",
+      layer_day_entity: "input_text.wear_layer_day", layer_evening_entity: "input_text.wear_layer_evening", tuning: WEAR_TUNING, show_layer: true,
       show_images: true, show_details: true, show_scores: true, show_updated: true, max_scores: 4, evening_today_only: true, gloss: true };
   }
 
@@ -1840,13 +1870,17 @@ class WearPickCard extends WearMixin(FcBase) {
         { type: "grid", name: "", schema: [
           { name: "feedback_script", selector: { entity: { domain: ["script"] } } },
           { name: "wearing_entity", selector: { entity: { domain: ["input_text", "text"] } } },
+          { name: "layer_day_entity", selector: { entity: { domain: ["input_text", "sensor", "text"] } } },
+          { name: "layer_evening_entity", selector: { entity: { domain: ["input_text", "sensor", "text"] } } },
         ] },
+        { name: "tuning", selector: { entity: { multiple: true, domain: ["input_number", "number", "input_boolean", "automation", "switch", "input_select", "select"] } } },
         { type: "expandable", name: "", title: "Show", flatten: true, schema: [
           { type: "grid", name: "", schema: [
             { name: "show_images", selector: { boolean: {} } },
             { name: "show_details", selector: { boolean: {} } },
             { name: "show_dupe", selector: { boolean: {} } },
             { name: "show_scores", selector: { boolean: {} } },
+            { name: "show_layer", selector: { boolean: {} } },
             { name: "show_updated", selector: { boolean: {} } },
             { name: "evening_today_only", selector: { boolean: {} } },
             { name: "gloss", selector: { boolean: {} } },
@@ -1866,12 +1900,17 @@ class WearPickCard extends WearMixin(FcBase) {
 
   _watch() {
     const c = this._config;
-    return [c.day_entity, c.evening_entity, c.scores_entity, c.wearing_entity || "input_text.wearing_now"];
+    return [c.day_entity, c.evening_entity, c.scores_entity, c.wearing_entity || "input_text.wearing_now", c.layer_day_entity, c.layer_evening_entity,
+      ...this._tuningList().map((t) => t.entity)];
+  }
+
+  _tuningList() {
+    return (this._config.tuning || []).map((t) => (typeof t === "string" ? { entity: t } : t)).filter((t) => t.entity && this._hass?.states[t.entity]);
   }
 
   _localKey() {
     const sig = Object.values(this._items || {}).map((v) => v.map((i) => i.summary + i.description + i.status).join("|")).join("#");
-    return [this._arm, this._rateOpen, JSON.stringify(this._open || {}), JSON.stringify(this._votes || {}), sig, this._error, Math.floor(Date.now() / 60000)].join("#");
+    return [this._arm, this._tuning, this._rateOpen, JSON.stringify(this._open || {}), JSON.stringify(this._votes || {}), sig, this._error, Math.floor(Date.now() / 60000)].join("#");
   }
 
   _slots() {
@@ -1879,12 +1918,14 @@ class WearPickCard extends WearMixin(FcBase) {
     const h = this._hass;
     const today = localDate();
     const out = [];
-    for (const [k, entity, label, icon] of [["day", c.day_entity, "Today", "mdi:white-balance-sunny"], ["evening", c.evening_entity, "Tonight", "mdi:weather-night"]]) {
+    for (const [k, entity, label, icon, layerEntity] of [["day", c.day_entity, "Today", "mdi:white-balance-sunny", c.layer_day_entity], ["evening", c.evening_entity, "Tonight", "mdi:weather-night", c.layer_evening_entity]]) {
       const st = entity ? h.states[entity] : null;
       const w = parseWear(st?.state);
       if (!w) continue;
       if (k === "evening" && c.evening_today_only !== false && localDate(new Date(st.last_changed)) !== today) continue;
-      out.push({ k, entity, label, icon, w, st });
+      const ls = layerEntity ? h.states[layerEntity] : null;
+      const layer = c.show_layer !== false && ls && !["", "unknown", "unavailable"].includes(ls.state) ? parseWear(ls.state) : null;
+      out.push({ k, entity, label, icon, w, st, layer });
     }
     return out;
   }
@@ -1904,7 +1945,7 @@ class WearPickCard extends WearMixin(FcBase) {
     const updated = c.show_updated !== false && newest ? `Updated ${ago(newest)}` : "";
     const worn = this._wearingNow();
 
-    const rows = slots.map(({ k, label, icon, w, entity }) => {
+    const rows = slots.map(({ k, label, icon, w, entity, layer }) => {
       const b = this._bottle(w.name);
       const vote = b ? this._myVote(b) : "";
       const sz = "width:34px;height:34px;min-width:34px;padding:0;--mdc-icon-size:18px";
@@ -1912,7 +1953,7 @@ class WearPickCard extends WearMixin(FcBase) {
         ? [...b.accords.slice(0, 3).map((x) => `<span class="tag" style="--c:${accent}">${esc(x)}</span>`),
             Number.isFinite(b.longevity) ? `<span class="tag" style="--c:var(--secondary-text-color);font-weight:500" title="Parfumo longevity">lasts ${esc(String(b.longevity))}/10</span>` : "",
             b.stars ? `<span class="tag" style="--c:#f4c542">${"★".repeat(b.stars)}</span>` : "",
-            !b.stars && b.lastUsed === "" ? `<span class="tag" style="--c:var(--green-color,#4caf50)">New to you</span>` : ""].join("")
+            (!b.stars && b.lastUsed === "") || w.explore ? `<span class="tag" style="--c:var(--green-color,#4caf50)">${w.explore ? "Something new" : "New to you"}</span>` : ""].join("")
         : "";
       const actions = b
         ? `<div class="row">
@@ -1934,6 +1975,7 @@ class WearPickCard extends WearMixin(FcBase) {
         </div>
         ${chips ? `<div class="chips">${chips}</div>` : ""}
         ${w.reason ? `<span class="reason${open ? " open" : ""}" data-a="expand" data-k="${k}" role="button" tabindex="0" aria-expanded="${!!open}">${esc(w.reason)}</span>` : ""}
+        ${this._layerHtml(layer, k)}
         ${actions}
       </div>`;
     }).join("");
@@ -1954,13 +1996,32 @@ class WearPickCard extends WearMixin(FcBase) {
       ? `<div class="empty">${this._bottles().filter((b) => !b.done).length ? "No pick yet. Tap New pick." : `Add bottles to ${esc(friendly(h, c.list))} to get picks.`}</div>`
       : "";
     const state = worn ? `Wearing ${esc(worn.name)}` : updated || "Today's fragrance";
+    const tuning = this._tuningList();
+    const gear = tuning.length
+      ? `<button class="btn round${this._tuning ? " on" : ""}" style="--c:${accent}" data-a="tuning" aria-label="Pick settings" aria-expanded="${!!this._tuning}"><ha-icon icon="mdi:cog"></ha-icon></button>`
+      : "";
+    const panel = this._tuning && tuning.length ? `<div class="well" style="padding:4px 12px 8px;display:flex;flex-direction:column;gap:2px">${tuning.map((t) => tuningRowHtml(h, t)).join("")}</div>` : "";
     return `<ha-card>
-      ${this._tile({ icon: c.icon, name: c.title, c: accent, state, off: !rows, iconAction: "info", iconData: `data-entity="${esc(c.day_entity || "")}"`, trailing: regen })}
-      <div class="body">${rows}${empty}${runners}</div></ha-card>`;
+      ${this._tile({ icon: c.icon, name: c.title, c: accent, state, off: !rows, iconAction: "info", iconData: `data-entity="${esc(c.day_entity || "")}"`, trailing: `<span class="row" style="gap:6px;flex-wrap:nowrap">${gear}${regen}</span>` })}
+      <div class="body">${panel}${rows}${empty}${runners}</div></ha-card>`;
+  }
+
+  /** "Layer with <bottle>": a second bottle the picker suggests wearing with the pick. */
+  _layerHtml(layer, k) {
+    if (!layer) return "";
+    const b = this._bottle(layer.name);
+    const open = this._open?.[`layer-${k}`];
+    return `<div class="layer">
+      ${b ? this._img(b, "sm", 96) : `<span class="bottle sm none" style="--c:${this._accent()}">${bottleSvg(this._accent())}</span>`}
+      <span class="t"><span class="lbl"><ha-icon icon="mdi:layers-plus"></ha-icon>Layer with</span><span class="n">${esc(b?.name || layer.name)}</span>
+        ${layer.reason ? `<span class="reason${open ? " open" : ""}" data-a="expand" data-k="layer-${k}" role="button" tabindex="0" aria-expanded="${!!open}">${esc(layer.reason)}</span>` : ""}</span>
+      ${b ? `<button class="btn small${this._isWearing(b) ? " on" : ""}" style="--c:var(--green-color,#4caf50)" data-a="wear" data-uid="${esc(b.uid)}" title="Mark ${esc(b.name)} worn too">${this._isWearing(b) ? "Wearing" : "Wear"}</button>` : ""}
+    </div>`;
   }
 
   _action(a, el) {
     const c = this._config;
+    if (tuningAction(this, a, el)) return undefined;
     if (this._wearAction(a, el)) return undefined;
     if (a === "rate-open") { this._rateOpen = this._rateOpen === el.dataset.k ? "" : el.dataset.k; return this._render(true); }
     if (a === "expand") { (this._open ||= {})[el.dataset.k] = !this._open[el.dataset.k]; return this._render(true); }
@@ -2339,7 +2400,7 @@ const LABELS = {
   show_add: "Add button", sort: "Sort", max_items: "Rows shown",
   summary_entity: "Whole-home summary", rooms: "Rooms", show_updated: "Updated time", show_reason: "Why", show_start: "Start buttons",
   list: "Perfume list", day_entity: "Day pick", evening_entity: "Evening pick", lookup_script: "Parfumo lookup script", show_images: "Bottle pictures",
-  show_details: "Accords and longevity", wearing_entity: "Wearing now", show_dupe: "What it's a dupe of", evening_today_only: "Hide an old evening pick", show_finished: "Finished tab", tile_width: "Tile width", show_waiting: "Waiting to be worn", waiting_days: "Waiting after", max_waiting: "Waiting rows", max_families: "Accord rows",
+  show_details: "Accords and longevity", wearing_entity: "Wearing now", show_dupe: "What it's a dupe of", show_layer: "Layering suggestion", layer_day_entity: "Day layer", layer_evening_entity: "Evening layer", evening_today_only: "Hide an old evening pick", show_finished: "Finished tab", tile_width: "Tile width", show_waiting: "Waiting to be worn", waiting_days: "Waiting after", max_waiting: "Waiting rows", max_families: "Accord rows",
   max_scores: "Runner-ups shown", tuning: "Settings behind the gear", feedback_script: "Feedback script", pura_list: "Pura list", scentsy_list: "Scentsy list", room_name: "Room name", critical_threshold: "Red below", show_header: "Header",
 };
 
@@ -2363,6 +2424,7 @@ const HELPERS = {
   lookup_script: "Run with scent: <name> to refresh a bottle from Parfumo.",
   evening_today_only: "Only show the evening pick on the day it was made.",
   show_dupe: "From the bottle's 'Inspired by:' (or 'Dupe of:') line.",
+  show_layer: "A second bottle to layer with the pick, when the picker suggests one.",
   feedback_script: "Shows thumbs up/down on each pick and runs this script with scent, target_list, vote (up/down) and room.",
 };
 
